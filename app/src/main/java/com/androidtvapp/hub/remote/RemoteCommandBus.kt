@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class RemoteServerState(
     val isRunning: Boolean = false,
+    val wifiConnected: Boolean = false,
     val url: String = "",
+    val mdnsName: String = "",
     val connectedClients: Int = 0,
     val lastCommand: String = "Belum ada perintah"
 )

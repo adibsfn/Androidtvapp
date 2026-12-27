@@ -15,8 +15,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <!-- Izin agar server remote tetap jalan di background -->
+    <!-- Izin agar server remote tetap jalan di background & otomatis aktif saat STB nyala -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Package visibility untuk Android 11/12 (wajib agar daftar & peluncuran aplikasi TV terbaca) -->
     <queries>
@@ -51,6 +52,16 @@
             android:name=".remote.RemoteControlService"
             android:enabled="true"
             android:exported="false" />
+
+        <receiver
+            android:name=".remote.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".remote.RemoteAccessibilityService"

@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <link rel="manifest" href="/manifest.json" />
   <title>AndroidTVapp Remote</title>
   <style>
     :root {
@@ -307,6 +309,7 @@
   <script>
     let ws = null;
     let reconnectTimer = null;
+    let heartbeatTimer = null;
     let installedApps = [];
 
     const badgeEl = document.getElementById('conn-badge');
@@ -324,7 +327,31 @@
       statusMsgEl.textContent = text;
     }
 
-    function connectWs() {
+    function startHeartbeat() {
+      stopHeartbeat();
+      heartbeatTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send('ping');
+        }
+      }, 10000);
+    }
+
+    function stopHeartbeat() {
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+    }
+
+    function connectWs(force = false) {
+      if (!force && ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+
+      if (ws) {
+        try { ws.close(); } catch (_) {}
+      }
+
       const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${protocol}//${location.host}/ws`;
 
@@ -337,14 +364,19 @@
 
       ws.onopen = () => {
         setConnectionState(true);
-        setStatus('Siap mengontrol TV');
+        setStatus('Terhubung otomatis lewat Wi-Fi');
         if (reconnectTimer) {
           clearTimeout(reconnectTimer);
           reconnectTimer = null;
         }
+        startHeartbeat();
+        if (installedApps.length === 0) {
+          loadApps();
+        }
       };
 
       ws.onmessage = (event) => {
+        if (event.data === 'pong') return;
         try {
           const data = JSON.parse(event.data);
           if (data.type === 'connected') {
@@ -361,8 +393,9 @@
       };
 
       ws.onclose = () => {
+        stopHeartbeat();
         setConnectionState(false);
-        setStatus('Koneksi terputus, mencoba ulang...');
+        setStatus('Koneksi Wi-Fi terputus, menyambung ulang...');
         scheduleReconnect();
       };
 
@@ -376,12 +409,20 @@
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         connectWs();
-      }, 2000);
+      }, 1500);
     }
+
+    window.addEventListener('online', () => connectWs(true));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        connectWs(false);
+      }
+    });
 
     function send(payload) {
       if (!ws || ws.readyState !== WebSocket.OPEN) {
-        setStatus('Belum terhubung ke STB');
+        setStatus('Menyambungkan ulang ke STB...');
+        connectWs(false);
         return;
       }
       ws.send(JSON.stringify(payload));

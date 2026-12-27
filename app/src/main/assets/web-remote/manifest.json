@@ -1,0 +1,10 @@
+{
+  "name": "STB TV Remote",
+  "short_name": "TV Remote",
+  "description": "Remote otomatis untuk ZTE B860H V5.0 melalui jaringan Wi-Fi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "orientation": "portrait"
+}

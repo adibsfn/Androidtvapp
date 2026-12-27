@@ -7,6 +7,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
@@ -26,6 +30,10 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -33,10 +41,19 @@ class RemoteControlService : Service() {
 
     private var server: ApplicationEngine? = null
     private val connectedClients = AtomicInteger(0)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private lateinit var nsdAdvertiser: NsdAdvertiser
+    private lateinit var udpResponder: UdpDiscoveryResponder
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        nsdAdvertiser = NsdAdvertiser(applicationContext)
+        udpResponder = UdpDiscoveryResponder(httpPort = PORT)
+        registerNetworkMonitor()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -47,16 +64,16 @@ class RemoteControlService : Service() {
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification("Server remote aktif di port $PORT"))
+        startForeground(NOTIFICATION_ID, buildNotification("Menunggu koneksi Wi-Fi / LAN..."))
         startServer()
         return START_STICKY
     }
 
     private fun startServer() {
-        if (server != null) return
-
-        val ip = NetworkUtils.getLocalIpv4Address() ?: "IP_STB"
-        val url = "http://$ip:$PORT"
+        if (server != null) {
+            refreshNetworkInfo()
+            return
+        }
 
         server = embeddedServer(CIO, port = PORT, host = "0.0.0.0") {
             install(WebSockets)
@@ -76,6 +93,17 @@ class RemoteControlService : Service() {
                     }
                 }
 
+                get("/manifest.json") {
+                    try {
+                        val manifest = assets.open("web-remote/manifest.json")
+                            .bufferedReader()
+                            .use { it.readText() }
+                        call.respondText(manifest, ContentType.Application.Json)
+                    } catch (e: Exception) {
+                        call.respondText("{}", ContentType.Application.Json)
+                    }
+                }
+
                 get("/api/apps") {
                     call.respondText(
                         TvAppLauncher.getInstalledAppsJson(applicationContext),
@@ -84,10 +112,13 @@ class RemoteControlService : Service() {
                 }
 
                 get("/api/status") {
+                    val ip = NetworkUtils.getLocalIpv4Address().orEmpty()
                     val statusJson = JSONObject()
                         .put("device", Build.MODEL ?: "Android TV")
                         .put("androidVersion", Build.VERSION.RELEASE ?: "12")
+                        .put("ip", ip)
                         .put("port", PORT)
+                        .put("mdnsName", "${NsdAdvertiser.SERVICE_NAME}.local:$PORT")
                         .put("accessibilityEnabled", RemoteAccessibilityService.isEnabled())
                         .put("clients", connectedClients.get())
                         .toString()
@@ -110,8 +141,13 @@ class RemoteControlService : Service() {
                     try {
                         for (frame in incoming) {
                             if (frame is Frame.Text) {
-                                val response = handleCommand(frame.readText())
-                                send(Frame.Text(response))
+                                val text = frame.readText()
+                                if (text == "ping") {
+                                    send(Frame.Text("pong"))
+                                } else {
+                                    val response = handleCommand(text)
+                                    send(Frame.Text(response))
+                                }
                             }
                         }
                     } finally {
@@ -122,16 +158,14 @@ class RemoteControlService : Service() {
             }
         }.start(wait = false)
 
-        RemoteCommandBus.updateState {
-            it.copy(
-                isRunning = true,
-                url = url,
-                lastCommand = "Server aktif di $url"
-            )
-        }
+        nsdAdvertiser.register(PORT)
+        udpResponder.start(serviceScope)
+        refreshNetworkInfo()
     }
 
     private fun stopServer() {
+        nsdAdvertiser.unregister()
+        udpResponder.stop()
         server?.stop(gracePeriodMillis = 300, timeoutMillis = 1000)
         server = null
         connectedClients.set(0)
@@ -140,6 +174,77 @@ class RemoteControlService : Service() {
                 isRunning = false,
                 connectedClients = 0,
                 lastCommand = "Server dihentikan"
+            )
+        }
+    }
+
+    private fun registerNetworkMonitor() {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        connectivityManager = manager
+
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                refreshNetworkInfo()
+                if (server != null) {
+                    nsdAdvertiser.unregister()
+                    nsdAdvertiser.register(PORT)
+                }
+            }
+
+            override fun onLost(network: Network) {
+                refreshNetworkInfo()
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                refreshNetworkInfo()
+            }
+        }
+
+        networkCallback = callback
+        try {
+            manager.registerNetworkCallback(request, callback)
+        } catch (_: Exception) {
+            // Abaikan jika gagal mendaftar callback
+        }
+    }
+
+    private fun unregisterNetworkMonitor() {
+        val callback = networkCallback ?: return
+        try {
+            connectivityManager?.unregisterNetworkCallback(callback)
+        } catch (_: Exception) {
+            // No-op
+        } finally {
+            networkCallback = null
+        }
+    }
+
+    private fun refreshNetworkInfo() {
+        val ip = NetworkUtils.getLocalIpv4Address()
+        val connected = !ip.isNullOrBlank()
+        val url = if (connected) "http://$ip:$PORT" else "Menunggu Wi-Fi / LAN..."
+        val notificationText = if (connected) {
+            "Aktif di $url (${NsdAdvertiser.SERVICE_NAME}.local)"
+        } else {
+            "Menunggu koneksi Wi-Fi / LAN..."
+        }
+
+        updateNotification(notificationText)
+        RemoteCommandBus.updateState {
+            it.copy(
+                isRunning = server != null,
+                wifiConnected = connected,
+                url = url,
+                mdnsName = if (connected) "${NsdAdvertiser.SERVICE_NAME}.local:$PORT" else "",
+                lastCommand = if (connected && it.lastCommand == "Belum ada perintah") {
+                    "Otomatis aktif di $url"
+                } else {
+                    it.lastCommand
+                }
             )
         }
     }
@@ -216,12 +321,12 @@ class RemoteControlService : Service() {
                 }
 
                 "open_cctv" -> {
-                    RemoteCommandBus.emitCommand("Permintaan: Buka CCTV ONVIF (akan dibuat di Tahap 1)")
+                    RemoteCommandBus.emitCommand("Permintaan: Buka CCTV ONVIF (Tahap 1)")
                     ack(true, "Modul CCTV ONVIF belum dipasang")
                 }
 
                 "open_player" -> {
-                    RemoteCommandBus.emitCommand("Permintaan: Buka Video Player (akan dibuat di Tahap 1)")
+                    RemoteCommandBus.emitCommand("Permintaan: Buka Video Player (Tahap 1)")
                     ack(true, "Modul Video Player belum dipasang")
                 }
 
@@ -260,8 +365,6 @@ class RemoteControlService : Service() {
             }
 
             else -> {
-                // D-Pad di luar aplikasi membutuhkan ADB lokal atau input injection;
-                // untuk saat ini kita kirim ke RemoteCommandBus agar bisa dipakai di UI Hub.
                 val msg = "Tombol D-Pad: $key"
                 RemoteCommandBus.emitCommand(msg)
                 ack(true, msg)
@@ -296,8 +399,15 @@ class RemoteControlService : Service() {
             .build()
     }
 
+    private fun updateNotification(text: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification(text))
+    }
+
     override fun onDestroy() {
+        unregisterNetworkMonitor()
         stopServer()
+        serviceScope.cancel()
         super.onDestroy()
     }
 

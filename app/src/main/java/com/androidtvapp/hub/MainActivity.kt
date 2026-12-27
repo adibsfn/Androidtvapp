@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var qrImageView: ImageView
     private lateinit var urlTextView: TextView
+    private lateinit var mdnsTextView: TextView
     private lateinit var statusTextView: TextView
     private lateinit var clientsTextView: TextView
     private lateinit var lastCommandTextView: TextView
@@ -65,21 +66,41 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             RemoteCommandBus.state.collectLatest { state ->
                 serverRunning = state.isRunning
-                val fallbackUrl = "http://${NetworkUtils.getLocalIpv4Address() ?: "IP_STB"}:${RemoteControlService.PORT}"
+                val ip = NetworkUtils.getLocalIpv4Address()
+                val fallbackUrl = if (!ip.isNullOrBlank()) {
+                    "http://$ip:${RemoteControlService.PORT}"
+                } else {
+                    "Menunggu Wi-Fi / LAN..."
+                }
                 val displayUrl = state.url.ifBlank { fallbackUrl }
 
                 urlTextView.text = displayUrl
-                statusTextView.text = if (state.isRunning) "● Server Remote AKTIF" else "● Server Remote NONAKTIF"
+                mdnsTextView.text = if (state.mdnsName.isNotBlank()) {
+                    "Atau buka: http://${state.mdnsName}"
+                } else {
+                    "Auto-discovery mDNS menunggu Wi-Fi..."
+                }
+                statusTextView.text = when {
+                    !state.isRunning -> "● Server Remote NONAKTIF"
+                    state.wifiConnected -> "● Terhubung Wi-Fi • Server AKTIF"
+                    else -> "● Server AKTIF • Menunggu Wi-Fi"
+                }
                 statusTextView.setTextColor(
-                    if (state.isRunning) Color.parseColor("#34D399") else Color.parseColor("#F87171")
+                    when {
+                        !state.isRunning -> Color.parseColor("#F87171")
+                        state.wifiConnected -> Color.parseColor("#34D399")
+                        else -> Color.parseColor("#FBBF24")
+                    }
                 )
                 clientsTextView.text = "HP terhubung: ${state.connectedClients}"
                 lastCommandTextView.text = "Perintah terakhir:\n${state.lastCommand}"
                 toggleServerButton.text = if (state.isRunning) "Hentikan Server" else "Jalankan Server"
 
-                val qrBitmap = QrCodeGenerator.generate(displayUrl, 360)
-                if (qrBitmap != null) {
-                    qrImageView.setImageBitmap(qrBitmap)
+                if (displayUrl.startsWith("http://")) {
+                    val qrBitmap = QrCodeGenerator.generate(displayUrl, 360)
+                    if (qrBitmap != null) {
+                        qrImageView.setImageBitmap(qrBitmap)
+                    }
                 }
             }
         }
@@ -136,12 +157,20 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#60A5FA"))
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 8)
+            setPadding(0, 20, 0, 4)
+        }
+
+        mdnsTextView = TextView(this).apply {
+            text = "Atau buka: http://androidtvapp-stb.local:${RemoteControlService.PORT}"
+            textSize = 13f
+            setTextColor(Color.parseColor("#34D399"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 10)
         }
 
         val qrHint = TextView(this).apply {
-            text = "Pastikan HP dan STB berada di\njaringan Wi-Fi / LAN yang sama."
-            textSize = 14f
+            text = "Otomatis aktif saat STB menyala.\nPastikan HP & STB di Wi-Fi yang sama."
+            textSize = 13f
             setTextColor(Color.parseColor("#94A3B8"))
             gravity = Gravity.CENTER
         }
@@ -149,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         leftCard.addView(qrTitle)
         leftCard.addView(qrImageView)
         leftCard.addView(urlTextView)
+        leftCard.addView(mdnsTextView)
         leftCard.addView(qrHint)
 
         // Panel Kanan: Status & Tombol
