@@ -39,6 +39,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.leanback:leanback:1.0.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
 
     // Media3 / ExoPlayer untuk CCTV RTSP & pemutar video MP4/HLS
     val media3Version = "1.4.1"
@@ -55,4 +56,7 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // QR Code generator untuk pairing HP -> STB
+    implementation("com.google.zxing:core:3.5.3")
 }

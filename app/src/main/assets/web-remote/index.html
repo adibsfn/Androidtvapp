@@ -2,48 +2,437 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>AndroidTVapp Remote</title>
   <style>
-    body {
-      font-family: system-ui, sans-serif;
-      background: #111827;
-      color: #f9fafb;
-      margin: 0;
-      padding: 20px;
-      text-align: center;
+    :root {
+      --bg: #0b1120;
+      --card: #151e32;
+      --card-hover: #1e293b;
+      --accent: #3b82f6;
+      --accent-red: #ef4444;
+      --accent-green: #10b981;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #24324d;
     }
-    .grid {
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 16px 14px 40px;
+      max-width: 460px;
+      margin-inline: auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: 18px;
+      margin: 0;
+    }
+
+    .subtitle {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #334155;
+      color: #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge.online {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+    }
+
+    .badge.offline {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 10px;
+    }
+
+    .shortcuts {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-      max-width: 360px;
-      margin: 24px auto;
+      gap: 10px;
     }
+
     button {
-      padding: 16px;
-      font-size: 16px;
-      border: none;
+      font: inherit;
+      font-weight: 600;
+      border: 1px solid var(--border);
       border-radius: 12px;
-      background: #2563eb;
-      color: #fff;
+      padding: 14px 12px;
+      background: #1e293b;
+      color: var(--text);
       cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    .btn-yt {
+      background: #dc2626;
+      border-color: #ef4444;
+    }
+
+    .btn-vidio {
+      background: #e11d48;
+      border-color: #f43f5e;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: #60a5fa;
+    }
+
+    .btn-hub {
+      background: #0f766e;
+      border-color: #14b8a6;
+    }
+
+    .dpad-wrap {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-width: 240px;
+      margin: 6px auto 14px;
+    }
+
+    .dpad-btn {
+      height: 58px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+    }
+
+    .dpad-ok {
+      background: var(--accent);
+      border-color: #60a5fa;
+      font-size: 16px;
+    }
+
+    .spacer {
+      visibility: hidden;
+    }
+
+    .row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .row-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .status-bar {
+      font-size: 13px;
+      color: #cbd5e1;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+
+    .apps-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .app-item {
+      padding: 11px 10px;
+      font-size: 13px;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+      line-height: 1.4;
     }
   </style>
 </head>
 <body>
-  <h2>STB TV Remote</h2>
-  <p>Siap dihubungkan ke WebSocket server STB.</p>
-  <div class="grid">
-    <button onclick="send('launch_app', 'com.google.android.youtube.tv')">YouTube</button>
-    <button onclick="send('launch_app', 'com.vidio.android.tv')">Vidio</button>
-    <button onclick="send('open_cctv', '')">CCTV ONVIF</button>
-    <button onclick="send('open_player', '')">Putar Video</button>
+  <header>
+    <div>
+      <h1>STB TV Remote</h1>
+      <div class="subtitle" id="device-name">ZTE B860H V5.0</div>
+    </div>
+    <div id="conn-badge" class="badge offline">
+      <span class="dot"></span>
+      <span id="conn-text">Terputus</span>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <span id="status-msg">Menghubungkan ke STB...</span>
   </div>
+
+  <section class="card">
+    <h2 class="section-title">Tombol Pintas</h2>
+    <div class="shortcuts">
+      <button class="btn-yt" onclick="launchApp('com.google.android.youtube.tv')">YouTube</button>
+      <button class="btn-vidio" onclick="launchApp('com.vidio.android.tv')">Vidio</button>
+      <button class="btn-hub" onclick="send({ action: 'open_cctv' })">CCTV ONVIF</button>
+      <button class="btn-hub" onclick="send({ action: 'open_player' })">Putar Video</button>
+      <button onclick="launchApp('com.netflix.ninja')">Netflix</button>
+      <button class="btn-primary" onclick="send({ action: 'open_hub' })">Buka Hub TV</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="section-title">Navigasi & Media</h2>
+    <div class="dpad-wrap">
+      <div class="spacer"></div>
+      <button class="dpad-btn" onclick="sendKey('up')">▲</button>
+      <div class="spacer"></div>
+
+      <button class="dpad-btn" onclick="sendKey('left')">◀</button>
+      <button class="dpad-btn dpad-ok" onclick="sendKey('ok')">OK</button>
+      <button class="dpad-btn" onclick="sendKey('right')">▶</button>
+
+      <div class="spacer"></div>
+      <button class="dpad-btn" onclick="sendKey('down')">▼</button>
+      <div class="spacer"></div>
+    </div>
+
+    <div class="row-3" style="margin-bottom: 10px;">
+      <button onclick="sendKey('back')">↩ Back</button>
+      <button onclick="sendKey('home')">⌂ Home</button>
+      <button onclick="sendKey('recents')">⧉ Recents</button>
+    </div>
+
+    <div class="row-4">
+      <button onclick="send({ action: 'volume_down' })">Vol -</button>
+      <button onclick="send({ action: 'volume_mute' })">Mute</button>
+      <button onclick="send({ action: 'volume_up' })">Vol +</button>
+      <button onclick="send({ action: 'media_play_pause' })">⏯</button>
+    </div>
+
+    <div class="hint" id="a11y-hint">
+      Untuk tombol Back/Home/Recents saat berada di aplikasi lain, aktifkan layanan <b>AndroidTVapp Hub</b> di menu Aksesibilitas STB.
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="section-title">Semua Aplikasi TV</h2>
+    <input
+      type="text"
+      id="app-search"
+      class="search-input"
+      placeholder="Cari aplikasi di STB..."
+      oninput="renderApps()"
+    />
+    <div class="apps-list" id="apps-list">
+      <div class="hint">Memuat daftar aplikasi...</div>
+    </div>
+  </section>
+
   <script>
-    function send(action, target) {
-      console.log('Command:', { action, target });
+    let ws = null;
+    let reconnectTimer = null;
+    let installedApps = [];
+
+    const badgeEl = document.getElementById('conn-badge');
+    const connTextEl = document.getElementById('conn-text');
+    const statusMsgEl = document.getElementById('status-msg');
+    const deviceNameEl = document.getElementById('device-name');
+    const a11yHintEl = document.getElementById('a11y-hint');
+
+    function setConnectionState(isOnline) {
+      badgeEl.className = 'badge ' + (isOnline ? 'online' : 'offline');
+      connTextEl.textContent = isOnline ? 'Terhubung' : 'Terputus';
     }
+
+    function setStatus(text) {
+      statusMsgEl.textContent = text;
+    }
+
+    function connectWs() {
+      const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${location.host}/ws`;
+
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (err) {
+        scheduleReconnect();
+        return;
+      }
+
+      ws.onopen = () => {
+        setConnectionState(true);
+        setStatus('Siap mengontrol TV');
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'connected') {
+            if (data.device) deviceNameEl.textContent = data.device;
+            if (data.accessibilityEnabled) {
+              a11yHintEl.textContent = 'Aksesibilitas aktif: tombol Back/Home/Recents global siap digunakan.';
+            }
+          } else if (data.type === 'ack') {
+            setStatus(data.message || 'Perintah terkirim');
+          }
+        } catch (_) {
+          // Abaikan pesan non-JSON
+        }
+      };
+
+      ws.onclose = () => {
+        setConnectionState(false);
+        setStatus('Koneksi terputus, mencoba ulang...');
+        scheduleReconnect();
+      };
+
+      ws.onerror = () => {
+        setConnectionState(false);
+      };
+    }
+
+    function scheduleReconnect() {
+      if (reconnectTimer) return;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectWs();
+      }, 2000);
+    }
+
+    function send(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        setStatus('Belum terhubung ke STB');
+        return;
+      }
+      ws.send(JSON.stringify(payload));
+    }
+
+    function launchApp(packageName) {
+      send({ action: 'launch_app', package: packageName });
+    }
+
+    function sendKey(key) {
+      send({ action: 'key_event', key });
+    }
+
+    async function loadApps() {
+      try {
+        const res = await fetch('/api/apps');
+        const data = await res.json();
+        installedApps = Array.isArray(data.apps) ? data.apps : [];
+        renderApps();
+      } catch (_) {
+        document.getElementById('apps-list').innerHTML =
+          '<div class="hint">Gagal memuat daftar aplikasi dari STB.</div>';
+      }
+    }
+
+    function renderApps() {
+      const container = document.getElementById('apps-list');
+      const query = document.getElementById('app-search').value.trim().toLowerCase();
+      const filtered = installedApps.filter(app =>
+        app.label.toLowerCase().includes(query) ||
+        app.packageName.toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="hint">Tidak ada aplikasi ditemukan.</div>';
+        return;
+      }
+
+      container.innerHTML = '';
+      for (const app of filtered) {
+        const btn = document.createElement('button');
+        btn.className = 'app-item';
+        btn.textContent = app.label;
+        btn.title = app.packageName;
+        btn.onclick = () => launchApp(app.packageName);
+        container.appendChild(btn);
+      }
+    }
+
+    connectWs();
+    loadApps();
   </script>
 </body>
 </html>
