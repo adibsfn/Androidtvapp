@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AndroidTVapp Remote</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #111827;
+      color: #f9fafb;
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      max-width: 360px;
+      margin: 24px auto;
+    }
+    button {
+      padding: 16px;
+      font-size: 16px;
+      border: none;
+      border-radius: 12px;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h2>STB TV Remote</h2>
+  <p>Siap dihubungkan ke WebSocket server STB.</p>
+  <div class="grid">
+    <button onclick="send('launch_app', 'com.google.android.youtube.tv')">YouTube</button>
+    <button onclick="send('launch_app', 'com.vidio.android.tv')">Vidio</button>
+    <button onclick="send('open_cctv', '')">CCTV ONVIF</button>
+    <button onclick="send('open_player', '')">Putar Video</button>
+  </div>
+  <script>
+    function send(action, target) {
+      console.log('Command:', { action, target });
+    }
+  </script>
+</body>
+</html>
